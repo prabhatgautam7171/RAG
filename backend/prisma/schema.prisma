@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User authentication
+model User {
+  id           String @id @default(cuid())
+  name         String
+  email        String @unique
+  passwordHash String
+
+  documents     Document[]
+  chunks        DocumentChunk[]
+  conversations Conversation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Uploaded document
+model Document {
+  id             String         @id @default(cuid())
+  ownerId        String
+  filename       String
+  mimeType       String
+  sizeBytes      Int
+  status         DocumentStatus @default(UPLOADING)
+  currentVersion Int            @default(1)
+
+  owner    User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  versions DocumentVersion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId, status])
+}
+
+// Tracks document replacements
+model DocumentVersion {
+  id            String        @id @default(cuid())
+  documentId    String
+  versionNumber Int
+  storageKey    String
+  status        VersionStatus @default(PROCESSING)
+
+  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunks   DocumentChunk[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([documentId, versionNumber])
+}
+
+// Extracted document text
+model DocumentChunk {
+  id                String @id @default(cuid())
+  ownerId           String
+  documentVersionId String
+  chunkIndex        Int
+  content           String @db.Text
+  pageNumber        Int?
+  tokenCount        Int?
+  embedding Unsupported("vector(768)")?
+  owner   User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  version DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([documentVersionId, chunkIndex])
+  @@index([ownerId, documentVersionId])
+}
+
+// Chat sessions
+model Conversation {
+  id     String @id @default(cuid())
+  userId String
+  title  String @default("New conversation")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+// Individual chat messages
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String      @db.Text
+  citations      Json?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+enum DocumentStatus {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+}
+
+enum VersionStatus {
+  PROCESSING
+  READY
+  FAILED
+  SUPERSEDED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
