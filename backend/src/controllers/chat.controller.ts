@@ -75,17 +75,17 @@ export async function sendMessage(req: AuthRequest, res: Response) {
     const saved = await prisma.$transaction(async (tx) => {
       const conversation = conversationId
         ? await tx.conversation.update({
-            where: { id: conversationId },
-            data: { updatedAt: new Date() },
-            select: { id: true, title: true },
-          })
+          where: { id: conversationId },
+          data: { updatedAt: new Date() },
+          select: { id: true, title: true },
+        })
         : await tx.conversation.create({
-            data: {
-              userId,
-              title: normalizedQuestion.slice(0, 60),
-            },
-            select: { id: true, title: true },
-          });
+          data: {
+            userId,
+            title: normalizedQuestion.slice(0, 60),
+          },
+          select: { id: true, title: true },
+        });
 
       const userMessage = await tx.message.create({
         data: {
@@ -264,7 +264,16 @@ export async function getConversationMessages(
       });
     }
 
-    const conversationId = req.params.conversationId;
+    const conversationId = Array.isArray(req.params.conversationId)
+      ? req.params.conversationId[0]
+      : req.params.conversationId;
+
+    if (!conversationId) {
+      return res.status(400).json({
+        success: false,
+        message: "Conversation ID is required.",
+      });
+    }
 
     const conversation = await prisma.conversation.findFirst({
       where: {

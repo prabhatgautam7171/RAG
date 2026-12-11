@@ -51,13 +51,13 @@ export async function uploadDocument(
       pages,
     } = await extractPdfText(file.buffer);
 
-    if (!pages.some((page) => page.trim().length > 0)) {
+    if (!text.trim()) {
       return res.status(400).json({
         success: false,
         message: "The uploaded PDF contains no extractable text.",
       });
     }
-    
+
     const chunks = createChunks(pages);
 
     if (chunks.length === 0) {
@@ -161,12 +161,12 @@ export async function uploadDocument(
       success: true,
       message: "Document uploaded and processed successfully.",
       document,
-      pagesExtracted: pages.length,
+      pagesExtracted: totalPages,
       chunksCreated: chunks.length,
     });
   } catch (error) {
     if (filePath) {
-      await unlink(filePath).catch(() => {});
+      await unlink(filePath).catch(() => { });
     }
 
     console.error("Document upload error:", error);
@@ -187,7 +187,17 @@ export async function replaceDocument(req: AuthRequest, res: Response) {
       return res.status(401).json({ success: false, message: "Unauthorized." });
     }
 
-    const { documentId } = req.params;
+    const documentId = Array.isArray(req.params.documentId)
+      ? req.params.documentId[0]
+      : req.params.documentId;
+
+    if (!documentId) {
+      return res.status(400).json({
+        success: false,
+        message: "Document ID is required.",
+      });
+    }
+
     const file = req.file;
 
     if (!file) {
@@ -219,9 +229,13 @@ export async function replaceDocument(req: AuthRequest, res: Response) {
     }
 
     // Extract, chunk and embed the replacement.
-    const pages = await extractPdfText(file.buffer);
+    const {
+      text,
+      totalPages,
+      pages,
+    } = await extractPdfText(file.buffer);
 
-    if (!pages.some((page) => page.text.trim().length > 0)) {
+    if (!text.trim()) {
       return res.status(422).json({
         success: false,
         message: "No readable text found in this PDF.",
@@ -352,12 +366,12 @@ export async function replaceDocument(req: AuthRequest, res: Response) {
       success: true,
       message: "Document replaced successfully.",
       document: updatedDocument,
-      pagesExtracted: pages.length,
+      pagesExtracted: totalPages,
       chunksCreated: chunks.length,
     });
   } catch (error) {
     if (filePath) {
-      await unlink(filePath).catch(() => {});
+      await unlink(filePath).catch(() => { });
     }
 
     console.error("Document replacement error:", error);
@@ -465,7 +479,9 @@ export async function deleteDocument(
       });
     }
 
-    const { documentId } = req.params;
+    const documentId = Array.isArray(req.params.documentId)
+      ? req.params.documentId[0]
+      : req.params.documentId;
 
     if (!documentId) {
       return res.status(400).json({
